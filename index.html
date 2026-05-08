@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VAT Calculator</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, sans-serif;
+      background: #f0f2f5;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+      padding: 2rem;
+      width: 100%;
+      max-width: 400px;
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      margin-bottom: 1.5rem;
+      color: #1a1a2e;
+    }
+
+    label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #555;
+      margin-bottom: 0.4rem;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 0.65rem 0.85rem;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      font-size: 1rem;
+      margin-bottom: 1rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    input:focus, select:focus { border-color: #4f46e5; }
+
+    .row { display: flex; gap: 1rem; }
+    .row > div { flex: 1; }
+
+    .mode-toggle {
+      display: flex;
+      background: #f0f2f5;
+      border-radius: 8px;
+      padding: 4px;
+      margin-bottom: 1rem;
+    }
+
+    .mode-toggle button {
+      flex: 1;
+      padding: 0.5rem;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: #777;
+      transition: all 0.2s;
+    }
+
+    .mode-toggle button.active {
+      background: #fff;
+      color: #4f46e5;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.12);
+    }
+
+    .results {
+      background: #f8f7ff;
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      margin-top: 0.5rem;
+    }
+
+    .result-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 0.4rem 0;
+      font-size: 0.95rem;
+      color: #444;
+    }
+
+    .result-row.total {
+      border-top: 1px solid #ddd;
+      margin-top: 0.4rem;
+      padding-top: 0.8rem;
+      font-weight: 700;
+      font-size: 1.1rem;
+      color: #1a1a2e;
+    }
+
+    .result-row span:last-child { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>VAT Calculator</h1>
+
+    <div class="mode-toggle">
+      <button id="btn-excl" class="active" onclick="setMode('excl')">Excl. VAT → Total</button>
+      <button id="btn-incl" onclick="setMode('incl')">Incl. VAT → Net</button>
+    </div>
+
+    <label id="amount-label">Amount (excl. VAT)</label>
+    <input type="number" id="amount" placeholder="0.00" min="0" step="any" oninput="calculate()" />
+
+    <div class="row">
+      <div>
+        <label>VAT Rate</label>
+        <select id="rate" onchange="calculate()">
+          <option value="25">25%</option>
+          <option value="24">24%</option>
+          <option value="20">20%</option>
+          <option value="19">19%</option>
+          <option value="15">15%</option>
+          <option value="10">10%</option>
+          <option value="custom">Custom…</option>
+        </select>
+      </div>
+      <div id="custom-wrapper" style="display:none">
+        <label>Custom %</label>
+        <input type="number" id="custom-rate" placeholder="e.g. 12" min="0" max="100" step="any" oninput="calculate()" />
+      </div>
+    </div>
+
+    <div class="results" id="results" style="display:none">
+      <div class="result-row"><span id="net-label">Net amount</span><span id="net-val"></span></div>
+      <div class="result-row"><span id="vat-label">VAT</span><span id="vat-val"></span></div>
+      <div class="result-row total"><span id="total-label">Total</span><span id="total-val"></span></div>
+    </div>
+  </div>
+
+  <script>
+    let mode = 'excl';
+
+    function setMode(m) {
+      mode = m;
+      document.getElementById('btn-excl').classList.toggle('active', m === 'excl');
+      document.getElementById('btn-incl').classList.toggle('active', m === 'incl');
+      document.getElementById('amount-label').textContent =
+        m === 'excl' ? 'Amount (excl. VAT)' : 'Amount (incl. VAT)';
+      calculate();
+    }
+
+    document.getElementById('rate').addEventListener('change', function () {
+      const wrap = document.getElementById('custom-wrapper');
+      wrap.style.display = this.value === 'custom' ? 'block' : 'none';
+      calculate();
+    });
+
+    function getRate() {
+      const sel = document.getElementById('rate').value;
+      if (sel === 'custom') {
+        const v = parseFloat(document.getElementById('custom-rate').value);
+        return isNaN(v) ? null : v;
+      }
+      return parseFloat(sel);
+    }
+
+    function fmt(n) {
+      return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function calculate() {
+      const amount = parseFloat(document.getElementById('amount').value);
+      const rate = getRate();
+      const results = document.getElementById('results');
+
+      if (isNaN(amount) || rate === null || amount < 0) {
+        results.style.display = 'none';
+        return;
+      }
+
+      let net, vat, total;
+      const r = rate / 100;
+
+      if (mode === 'excl') {
+        net   = amount;
+        vat   = amount * r;
+        total = amount + vat;
+      } else {
+        total = amount;
+        net   = amount / (1 + r);
+        vat   = total - net;
+      }
+
+      document.getElementById('net-label').textContent   = mode === 'excl' ? 'Net amount' : 'Net amount';
+      document.getElementById('vat-label').textContent   = `VAT (${rate}%)`;
+      document.getElementById('total-label').textContent = mode === 'incl' ? 'Total (original)' : 'Total';
+
+      document.getElementById('net-val').textContent   = fmt(net);
+      document.getElementById('vat-val').textContent   = fmt(vat);
+      document.getElementById('total-val').textContent = fmt(total);
+
+      results.style.display = 'block';
+    }
+  </script>
+</body>
+</html>
